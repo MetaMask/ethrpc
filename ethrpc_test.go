@@ -1148,7 +1148,7 @@ func (s *EthRPCTestSuite) TestEthUninstallFilter() {
 	s.Require().Equal(boolRes, uninstall)
 }
 
-func (s *EthRPCTestSuite) TestGetBlocksByRange() {
+func (s *EthRPCTestSuite) TestBatchGetBlocksByRange() {
 	// Test with transactions
 	from := 3274863
 	to := from + 1
@@ -1159,7 +1159,21 @@ func (s *EthRPCTestSuite) TestGetBlocksByRange() {
 		return httpmock.NewStringResponse(200, `[]`), nil
 	})
 
-	_, err := s.rpc.GetBlocksByRange(from, to, true)
+	_, err := s.rpc.BatchGetBlocksByRange(from, to, true)
+	s.Require().Nil(err)
+}
+
+func (s *EthRPCTestSuite) TestBatchGetLogsByRange() {
+	from := 3274863
+	to := from + 1
+
+	httpmock.Reset()
+	httpmock.RegisterResponder("POST", s.rpc.url, func(request *http.Request) (*http.Response, error) {
+		s.Equal(`[{"id":3274863,"jsonrpc":"2.0","method":"eth_getLogs","params":[{"fromBlock":"0x31f86f","toBlock":"0x31f86f"}]},{"id":3274864,"jsonrpc":"2.0","method":"eth_getLogs","params":[{"fromBlock":"0x31f870","toBlock":"0x31f870"}]}]`, string(s.getBody(request)))
+		return httpmock.NewStringResponse(200, `[]`), nil
+	})
+
+	_, err := s.rpc.BatchGetLogsByRange(from, to)
 	s.Require().Nil(err)
 }
 
@@ -1174,6 +1188,7 @@ func TestEthError(t *testing.T) {
 
 	err = EthError{32847, "Kuku"}
 	require.Equal(t, "Error 32847 (Kuku)", err.Error())
+
 }
 
 func TestEth1(t *testing.T) {

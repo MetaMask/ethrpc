@@ -514,8 +514,8 @@ func Eth1() *big.Int {
 	return big.NewInt(1000000000000000000)
 }
 
-// GetBlocksByRange returns blocks by range
-func (rpc *EthRPC) GetBlocksByRange(from, to int, withTransactions bool) ([]*Block, error) {
+// BatchGetBlocksByRange returns blocks by range
+func (rpc *EthRPC) BatchGetBlocksByRange(from, to int, withTransactions bool) ([]*Block, error) {
 	var requests []ethRequest
 	for i := from; i <= to; i++ {
 		requests = append(requests, ethRequest{
@@ -549,6 +549,38 @@ func (rpc *EthRPC) GetBlocksByRange(from, to int, withTransactions bool) ([]*Blo
 	}
 
 	return blocks, nil
+}
+
+// BatchGetLogsByRange returns all logs for a range, fetched in a single batched call
+func (rpc *EthRPC) BatchGetLogsByRange(from, to int) ([][]Log, error) {
+	var requests []ethRequest
+	for i := from; i <= to; i++ {
+		requests = append(requests, ethRequest{
+			ID:      i,
+			JSONRPC: "2.0",
+			Method:  "eth_getLogs",
+			Params: []interface{}{FilterParams{
+				FromBlock: IntToHex(i),
+				ToBlock:   IntToHex(i),
+			}},
+		})
+	}
+
+	responses, err := rpc.batchCall(requests)
+	if err != nil {
+		return nil, err
+	}
+
+	var batchedLogs [][]Log
+	for _, res := range responses {
+		var logs []Log
+		if err := json.Unmarshal(res, &logs); err != nil {
+			return nil, err
+		}
+		batchedLogs = append(batchedLogs, logs)
+	}
+
+	return batchedLogs, nil
 }
 
 func (rpc *EthRPC) batchCall(req []ethRequest) ([]json.RawMessage, error) {
