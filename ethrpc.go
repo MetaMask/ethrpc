@@ -583,6 +583,59 @@ func (rpc *EthRPC) BatchGetLogsByRange(from, to int) ([][]Log, error) {
 	return batchedLogs, nil
 }
 
+func (rpc *EthRPC) BatchGetBlocksAndLogs(numbers ...int) ([]*Block, [][]Log, error) {
+	var blockRequests []ethRequest
+	var logRequests []ethRequest
+	for _, number := range numbers {
+		blockRequests = append(blockRequests, ethRequest{
+			ID:      number,
+			JSONRPC: "2.0",
+			Method:  "eth_getBlockByNumber",
+			Params:  []interface{}{IntToHex(number), true},
+		})
+		logRequests = append(logRequests, ethRequest{
+			ID:      number,
+			JSONRPC: "2.0",
+			Method:  "eth_getLogs",
+			Params: []interface{}{FilterParams{
+				FromBlock: IntToHex(number),
+				ToBlock:   IntToHex(number),
+			}},
+		})
+	}
+
+	blockResponses, err := rpc.batchCall(blockRequests)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	logResponses, err := rpc.batchCall(logRequests)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	var blocks []*Block
+	for _, res := range blockResponses {
+		var proxy proxyBlockWithTransactions
+		if err := json.Unmarshal(res, &proxy); err != nil {
+			return nil, nil, err
+		}
+		block := proxy.toBlock()
+		blocks = append(blocks, &block)
+	}
+
+	var batchedLogs [][]Log
+	for _, res := range logResponses {
+		var logs []Log
+		if err := json.Unmarshal(res, &logs); err != nil {
+			return nil, nil, err
+		}
+		batchedLogs = append(batchedLogs, logs)
+	}
+
+	return blocks, batchedLogs, nil
+}
+
 func (rpc *EthRPC) batchCall(req []ethRequest) ([]json.RawMessage, error) {
 	body, err := json.Marshal(req)
 	if err != nil {
