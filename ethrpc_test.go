@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/jarcoal/httpmock"
@@ -1175,6 +1176,32 @@ func (s *EthRPCTestSuite) TestBatchGetLogsByRange() {
 
 	_, err := s.rpc.BatchGetLogsByRange(from, to)
 	s.Require().Nil(err)
+}
+
+func (s *EthRPCTestSuite) TestBatchGetBlocksAndLogs() {
+	numbers := []int{3274863, 3274864}
+
+	httpmock.Reset()
+
+	// Mock responder for both block and log requests
+	httpmock.RegisterResponder("POST", s.rpc.url, func(request *http.Request) (*http.Response, error) {
+		requestBody := string(s.getBody(request))
+		if strings.Contains(requestBody, `"method":"eth_getBlockByNumber"`) {
+			blockResponseJSON := `[{"jsonrpc":"2.0","id":3274863,"result":{}},{"jsonrpc":"2.0","id":3274864,"result":{}}]`
+			return httpmock.NewStringResponse(200, blockResponseJSON), nil
+		} else if strings.Contains(requestBody, `"method":"eth_getLogs"`) {
+			logResponseJSON := `[{"jsonrpc":"2.0","id":3274863,"result":[]},{"jsonrpc":"2.0","id":3274864,"result":[]}]`
+			return httpmock.NewStringResponse(200, logResponseJSON), nil
+		}
+		return nil, fmt.Errorf("unexpected request")
+	})
+
+	blocks, logs, err := s.rpc.BatchGetBlocksAndLogs(numbers...)
+
+	// Assertions
+	s.Require().Nil(err)
+	s.Require().NotNil(blocks)
+	s.Require().NotNil(logs)
 }
 
 func TestEthRPCTestSuite(t *testing.T) {
